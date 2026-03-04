@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FOCUS</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=Noto+Sans+JP:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+:root {
+  --bg:#fafaf8; --surface:#ffffff; --line:#e8e6e1; --line2:#f0ede8;
+  --t1:#1c1a17; --t2:#6b6460; --t3:#b0aaa4;
+  --red:#d63b2a; --red-bg:#fff5f4; --orange:#c96a1a; --ora-bg:#fff8f0;
+  --green:#2a7a4f; --grn-bg:#f0faf4; --blue:#2460a8; --blu-bg:#f0f5ff;
+  --short:#c96a1a; --mid:#2460a8; --long:#5b4a9e; --r:10px;
+}
+*,body{font-family:'DM Sans','Noto Sans JP',sans-serif;}
+body{background:var(--bg);color:var(--t1);min-height:100vh;font-size:14px;line-height:1.5;}
+body.focus-mode>*:not(#focus-overlay){display:none!important;}
+body.focus-mode #focus-overlay{display:flex;}
+.shell{max-width:680px;margin:0 auto;padding:0 1rem 4rem;}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:1.1rem 0;margin-bottom:.5rem;}
+.wordmark{font-size:1rem;font-weight:600;letter-spacing:3px;color:var(--t1);text-transform:uppercase;}
+.topbar-right{display:flex;align-items:center;gap:.8rem;}
+.today-date{font-size:.75rem;color:var(--t3);}
+.focus-btn{background:var(--t1);color:var(--bg);border:none;border-radius:6px;padding:.4rem .85rem;font-family:inherit;font-size:.75rem;font-weight:500;cursor:pointer;letter-spacing:.3px;transition:opacity .15s;}
+.focus-btn:hover{opacity:.75;}
+/* ── SWIPE CONTAINER ── */
+.card-viewport{overflow:hidden;border-radius:var(--r);margin-bottom:1.5rem;position:relative;height:175px;}
+.card-track{display:flex;align-items:stretch;transition:transform .35s cubic-bezier(.4,0,.2,1);will-change:transform;}
+.card-track.no-transition{transition:none;}
+
+/* dots */
+.card-dots{display:flex;justify-content:center;gap:.4rem;margin-top:.55rem;margin-bottom:-.2rem;}
+.card-dot{width:5px;height:5px;border-radius:50%;background:var(--line);transition:background .2s;}
+.card-dot.active{background:var(--t2);}
+
+/* ── NOW CARD ── */
+.now-card{background:var(--t1);color:#fafaf8;border-radius:var(--r);padding:1.2rem 1.5rem 90px;flex:0 0 100%;min-width:0;position:relative;overflow:hidden;height:175px;box-sizing:border-box;}
+.now-eyebrow{font-size:.6rem;letter-spacing:2px;text-transform:uppercase;opacity:.45;margin-bottom:.4rem;}
+.now-title{font-size:1.05rem;font-weight:500;line-height:1.35;flex:1;}
+.now-title.empty{opacity:.35;font-weight:300;font-style:italic;font-size:.9rem;}
+.now-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.4rem;position:absolute;bottom:58px;left:1.5rem;right:1.5rem;z-index:3;}
+.now-deadline{font-size:.72rem;opacity:.5;}
+.now-deadline.hot{opacity:1;color:#ff8f7a;font-weight:500;}
+.now-meta{display:flex;gap:1.2rem;}
+.now-stat{text-align:right;}
+.now-stat-n{font-size:1.15rem;font-weight:600;line-height:1;}
+.now-stat-n.red{color:#ff6b55;}
+.now-stat-l{font-size:.58rem;opacity:.35;letter-spacing:1px;margin-top:1px;}
+
+/* ── CALENDAR CARD ── */
+.cal-card{background:var(--t1);color:#fafaf8;border-radius:var(--r);padding:.9rem 1rem;flex:0 0 100%;min-width:0;display:flex;flex-direction:column;height:175px;box-sizing:border-box;overflow:hidden;}
+.cal-eyebrow{font-size:.6rem;letter-spacing:2px;text-transform:uppercase;opacity:.45;margin-bottom:.6rem;flex-shrink:0;}
+/* 3 months side by side */
+.cal-months{display:grid;grid-template-columns:repeat(3,1fr);gap:.7rem;}
+.cal-month{display:flex;flex-direction:column;min-width:0;}
+.cal-month-name{font-size:.55rem;font-weight:600;letter-spacing:1px;text-transform:uppercase;opacity:.5;margin-bottom:.3rem;}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);grid-auto-rows:14px;}
+.cal-dow{font-size:.48rem;text-align:center;opacity:.3;font-weight:500;height:14px;display:flex;align-items:center;justify-content:center;}
+.cal-day{position:relative;height:14px;display:flex;align-items:center;justify-content:center;font-size:.52rem;border-radius:2px;line-height:1;}
+.cal-day.empty{pointer-events:none;}
+.cal-day.today{background:rgba(255,255,255,.18);font-weight:700;}
+.cal-day.has-task{font-weight:700;}
+.cal-day .dot-row{position:absolute;bottom:1px;left:50%;transform:translateX(-50%);display:flex;gap:1px;}
+.cal-day .task-dot{width:2px;height:2px;border-radius:50%;}
+/* ── CALENDAR TOOLTIP ── */
+.cal-tooltip{
+  position:fixed;z-index:999;
+  background:#1e1c18;border:1px solid rgba(255,255,255,.15);
+  border-radius:6px;padding:.35rem .55rem;
+  font-size:.62rem;color:#e8e4dc;line-height:1.6;
+  pointer-events:none;white-space:nowrap;
+  box-shadow:0 4px 16px rgba(0,0,0,.4);
+  opacity:0;transition:opacity .12s;
+}
+.cal-tooltip.show{opacity:1;}
+.cal-tooltip-item{display:flex;align-items:center;gap:.35rem;}
+.cal-tooltip-dot{width:5px;height:5px;border-radius:50%;flex-shrink:0;}
+/* dot colours */
+.tdot-urg{background:#ff6b55;}
+.tdot-warn{background:#f0a060;}
+.tdot-ok{background:#5ac88a;}
+.tdot-safe{background:#7aaef0;}
+.tdot-short{background:#f0a060;}
+.tdot-mid{background:#7aaef0;}
+.tdot-long{background:#b89cf0;}
+/* ── EDIT MODAL ── */
+.modal-backdrop{display:none;position:fixed;inset:0;background:rgba(28,26,23,.45);z-index:500;align-items:center;justify-content:center;padding:1rem;}
+.modal-backdrop.open{display:flex;}
+.modal{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:1.3rem;width:100%;max-width:420px;box-shadow:0 8px 32px rgba(0,0,0,.12);}
+.modal-title{font-size:.8rem;font-weight:600;letter-spacing:.5px;margin-bottom:1rem;color:var(--t1);}
+
+/* ── AQUARIUM ── */
+.aquarium{position:absolute;bottom:0;left:0;right:0;height:54px;pointer-events:none;}
+.now-card>.now-eyebrow,
+.now-card>.now-title{position:relative;z-index:2;}
+
+
+.aq-svg{position:absolute;bottom:0;left:0;width:100%;height:54px;}
+.progress-row{display:flex;align-items:center;gap:.8rem;margin-bottom:1.5rem;}
+.progress-track{flex:1;height:3px;background:var(--line);border-radius:100px;overflow:hidden;}
+.progress-fill{height:100%;background:var(--t1);border-radius:100px;transition:width .5s ease;}
+.progress-label{font-size:.7rem;color:var(--t3);white-space:nowrap;}
+.section-head{display:flex;align-items:center;justify-content:space-between;margin:1.6rem 0 .6rem;}
+.section-title{font-size:.65rem;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:var(--t3);display:flex;align-items:center;gap:.4rem;}
+.section-dot{width:5px;height:5px;border-radius:50%;display:inline-block;}
+.add-row{margin-bottom:.5rem;}
+.add-trigger{width:100%;display:flex;align-items:center;gap:.5rem;padding:.7rem .9rem;background:none;border:1px dashed var(--line);border-radius:8px;font-family:inherit;font-size:.8rem;color:var(--t3);cursor:pointer;transition:all .15s;}
+.add-trigger:hover{border-color:var(--t3);color:var(--t2);background:var(--surface);}
+.add-form{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:1.1rem;margin-bottom:1rem;display:none;}
+.add-form.open{display:block;}
+.field{margin-bottom:.7rem;}
+.field-label{display:block;font-size:.65rem;letter-spacing:1px;text-transform:uppercase;color:var(--t3);margin-bottom:.3rem;}
+.fi{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:.55rem .75rem;font-family:inherit;font-size:.875rem;color:var(--t1);outline:none;transition:border-color .15s;}
+.fi:focus{border-color:var(--t2);}
+.field-row{display:grid;grid-template-columns:1fr 1fr;gap:.7rem;}
+.form-actions{display:flex;justify-content:flex-end;gap:.5rem;margin-top:.9rem;}
+.btn-add{background:var(--t1);color:var(--bg);border:none;border-radius:6px;padding:.5rem 1.1rem;font-family:inherit;font-size:.8rem;font-weight:500;cursor:pointer;transition:opacity .15s;}
+.btn-add:hover{opacity:.75;}
+.btn-cancel{background:none;border:1px solid var(--line);border-radius:6px;padding:.5rem 1rem;font-family:inherit;font-size:.8rem;color:var(--t2);cursor:pointer;transition:background .15s;}
+.btn-cancel:hover{background:var(--line2);}
+.task-list{display:flex;flex-direction:column;gap:4px;}
+.task-card{background:var(--surface);border:1px solid var(--line);border-radius:8px;display:grid;grid-template-columns:3px 32px 1fr auto;align-items:start;transition:box-shadow .15s;overflow:hidden;}
+.task-card:hover{box-shadow:0 2px 8px rgba(0,0,0,.06);}
+.task-card.done{opacity:.38;}
+.task-accent{align-self:stretch;min-height:52px;}
+.task-card.horizon-short .task-accent{background:var(--short);}
+.task-card.horizon-mid   .task-accent{background:var(--mid);}
+.task-card.horizon-long  .task-accent{background:var(--long);}
+.check-col{display:flex;align-items:flex-start;justify-content:center;padding:.85rem 0 0;}
+.check{width:18px;height:18px;border-radius:50%;border:1.5px solid var(--line);background:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:.6rem;color:transparent;transition:all .15s;flex-shrink:0;}
+.check:hover{border-color:var(--green);background:var(--grn-bg);}
+.task-card.done .check{background:var(--green);border-color:var(--green);color:white;}
+.task-body-col{padding:.8rem .7rem .8rem 0;min-width:0;}
+.task-title-text{font-size:.875rem;font-weight:500;line-height:1.4;color:var(--t1);margin-bottom:.35rem;}
+.task-card.done .task-title-text{text-decoration:line-through;color:var(--t3);}
+.task-chips{display:flex;flex-wrap:wrap;gap:.3rem;align-items:center;}
+.chip{font-size:.65rem;font-weight:500;padding:.12rem .5rem;border-radius:100px;line-height:1.5;}
+.chip-urg{background:var(--red);color:white;}
+.chip-warn{background:var(--orange);color:white;}
+.chip-ok{background:var(--grn-bg);color:var(--green);border:1px solid var(--green);}
+.chip-safe{background:var(--blu-bg);color:var(--blue);border:1px solid var(--blue);}
+.chip-none{background:var(--line2);color:var(--t3);}
+.chip-horizon-short{background:#fff3e8;color:var(--short);}
+.chip-horizon-mid{background:#eef2ff;color:var(--mid);}
+.chip-horizon-long{background:#f3f0ff;color:var(--long);}
+.task-note{font-size:.7rem;color:var(--t3);}
+.task-actions-col{display:flex;align-items:center;padding:.2rem .7rem 0 0;gap:.1rem;align-self:center;}
+.icon-btn{width:26px;height:26px;border-radius:5px;border:none;background:none;color:var(--t3);cursor:pointer;font-size:.75rem;display:flex;align-items:center;justify-content:center;transition:all .12s;}
+.icon-btn:hover{background:var(--line2);color:var(--t2);}
+.empty{padding:2rem 0;text-align:center;color:var(--t3);font-size:.8rem;line-height:2;}
+.tab-row{display:flex;gap:0;border-bottom:1px solid var(--line);margin-bottom:1rem;margin-top:1.5rem;overflow-x:auto;scrollbar-width:none;}
+.tab-row::-webkit-scrollbar{display:none;}
+.tab{padding:.55rem .9rem;border:none;background:none;font-family:inherit;font-size:.75rem;font-weight:500;color:var(--t3);cursor:pointer;border-bottom:2px solid transparent;white-space:nowrap;transition:color .12s;display:flex;align-items:center;gap:.35rem;}
+.tab:hover{color:var(--t2);}
+.tab.active{color:var(--t1);border-bottom-color:var(--t1);}
+.tab-count{font-size:.6rem;font-weight:600;background:var(--line2);border-radius:100px;padding:.05rem .4rem;}
+.tab.active .tab-count{background:var(--t1);color:white;}
+#focus-overlay{display:none;position:fixed;inset:0;background:#fafaf8;flex-direction:column;align-items:center;justify-content:center;padding:2rem;text-align:center;z-index:999;}
+.fo-exit{position:absolute;top:1.2rem;right:1.5rem;background:none;border:1px solid var(--line);border-radius:6px;padding:.35rem .75rem;font-family:inherit;font-size:.75rem;color:var(--t3);cursor:pointer;transition:all .15s;}
+.fo-exit:hover{color:var(--t1);border-color:var(--t2);}
+.fo-eyebrow{font-size:.65rem;letter-spacing:3px;text-transform:uppercase;color:var(--t3);margin-bottom:1.2rem;}
+.fo-task{font-size:clamp(1.3rem,4vw,1.9rem);font-weight:500;color:var(--t1);max-width:520px;line-height:1.35;margin-bottom:.5rem;}
+.fo-deadline{font-size:.8rem;color:var(--t3);margin-bottom:3rem;}
+.fo-deadline.hot{color:var(--red);}
+.timer-wrap{position:relative;width:160px;height:160px;margin-bottom:2rem;}
+.t-svg{transform:rotate(-90deg);}
+.t-track{fill:none;stroke:var(--line);stroke-width:4;}
+.t-fill{fill:none;stroke:var(--t1);stroke-width:4;stroke-linecap:round;transition:stroke-dashoffset 1s linear;}
+.timer-inner{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+.timer-time{font-size:2rem;font-weight:600;letter-spacing:-1px;line-height:1;color:var(--t1);}
+.timer-sub{font-size:.6rem;color:var(--t3);letter-spacing:2px;margin-top:3px;}
+.timer-presets{display:flex;gap:.5rem;margin-bottom:.8rem;}
+.preset-btn{background:none;border:1px solid var(--line);border-radius:6px;padding:.35rem .75rem;font-family:inherit;font-size:.75rem;color:var(--t2);cursor:pointer;transition:all .12s;}
+.preset-btn:hover,.preset-btn.active{background:var(--t1);color:white;border-color:var(--t1);}
+.timer-main-btn{background:var(--t1);color:white;border:none;border-radius:8px;padding:.65rem 2rem;font-family:inherit;font-size:.875rem;font-weight:500;cursor:pointer;transition:opacity .15s;margin-bottom:2rem;}
+.timer-main-btn:hover{opacity:.75;}
+.fo-done-btn{background:none;border:1px solid var(--line);border-radius:8px;padding:.65rem 1.5rem;font-family:inherit;font-size:.8rem;color:var(--t2);cursor:pointer;transition:all .15s;}
+.fo-done-btn:hover{border-color:var(--green);color:var(--green);}
+.toast{position:fixed;bottom:1.5rem;left:50%;transform:translateX(-50%) translateY(4rem);background:var(--t1);color:white;border-radius:8px;padding:.65rem 1.2rem;font-size:.8rem;font-weight:500;z-index:1000;transition:transform .3s cubic-bezier(.34,1.56,.64,1);pointer-events:none;white-space:nowrap;}
+.toast.show{transform:translateX(-50%) translateY(0);}
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="topbar">
+    <div class="wordmark" onclick="if(window.aqDropFood)window.aqDropFood();" style="cursor:pointer;user-select:none;" title="餌をあげる 🍚">Focus</div>
+    <div class="topbar-right">
+      <span class="today-date" id="dateLabel"></span>
+      <button class="focus-btn" onclick="enterFocus()">集中モード</button>
+    </div>
+  </div>
+  <!-- SWIPEABLE CARD AREA -->
+  <div class="card-viewport" id="cardViewport">
+    <div class="card-track" id="cardTrack">
+      <!-- Panel 0: Now -->
+      <div class="now-card">
+        <div class="now-eyebrow">今すぐやること &nbsp;←&nbsp; 左にスワイプでカレンダー</div>
+        <div class="now-title" id="nowTitle">タスクを追加してみよう</div>
+        <div class="now-footer">
+          <div class="now-deadline" id="nowDeadline"></div>
+          <div class="now-meta">
+            <div class="now-stat"><div class="now-stat-n red" id="sUrgent">0</div><div class="now-stat-l">緊急</div></div>
+            <div class="now-stat"><div class="now-stat-n" id="sTotal">0</div><div class="now-stat-l">残り</div></div>
+          </div>
+        </div>
+
+        <!-- Aquarium decoration -->
+        <div class="aquarium">
+          <canvas id="aqCanvas" class="aq-svg"></canvas>
+        </div>
+      </div>
+      <!-- Panel 1: Calendar -->
+      <div class="cal-card">
+        <div class="cal-eyebrow">3ヶ月カレンダー — 締切一覧</div>
+        <div class="cal-months" id="calMonths"></div>
+      </div>
+    </div>
+  </div>
+  <div class="card-dots" style="margin-bottom:.8rem;">
+    <div class="card-dot active" id="dot0"></div>
+    <div class="card-dot" id="dot1"></div>
+  </div>
+  <div class="progress-row">
+    <div class="progress-track"><div class="progress-fill" id="progressFill" style="width:0%"></div></div>
+    <div class="progress-label" id="progressLabel">0 / 0 完了</div>
+  </div>
+  <div class="tab-row">
+    <button class="tab active" data-tab="all"   onclick="switchTab('all')">すべて  <span class="tab-count" id="cnt-all">0</span></button>
+    <button class="tab"        data-tab="short" onclick="switchTab('short')">🔥 短期 <span class="tab-count" id="cnt-short">0</span></button>
+    <button class="tab"        data-tab="mid"   onclick="switchTab('mid')">📅 中期 <span class="tab-count" id="cnt-mid">0</span></button>
+    <button class="tab"        data-tab="long"  onclick="switchTab('long')">🌱 長期 <span class="tab-count" id="cnt-long">0</span></button>
+    <button class="tab"        data-tab="done"  onclick="switchTab('done')">✓ 完了  <span class="tab-count" id="cnt-done">0</span></button>
+  </div>
+  <div class="add-row">
+    <button class="add-trigger" onclick="toggleForm()"><span style="font-size:1rem;line-height:1">+</span> タスクを追加</button>
+  </div>
+  <div class="add-form" id="addForm">
+    <div class="field"><label class="field-label">タスク名</label><input class="fi" id="fTitle" placeholder="例：企画書を上司に送る" type="text"></div>
+    <div class="field-row">
+      <div class="field"><label class="field-label">期間</label><select class="fi" id="fHorizon"><option value="short">🔥 短期（今週〜今月）</option><option value="mid">📅 中期（1〜3ヶ月）</option><option value="long">🌱 長期（3ヶ月以上）</option></select></div>
+      <div class="field"><label class="field-label">締切日</label><input class="fi" id="fDeadline" type="date"></div>
+    </div>
+    <div class="field"><label class="field-label">メモ（任意）</label><input class="fi" id="fNote" placeholder="補足、注意点など" type="text"></div>
+    <div class="form-actions">
+      <button class="btn-cancel" onclick="toggleForm()">キャンセル</button>
+      <button class="btn-add" onclick="addTask()">追加</button>
+    </div>
+  </div>
+  <div id="taskListArea"></div>
+</div>
+
+<div id="focus-overlay">
+  <button class="fo-exit" onclick="exitFocus()">← 戻る</button>
+  <div class="fo-eyebrow">集中モード</div>
+  <div class="fo-task" id="foTaskText">—</div>
+  <div class="fo-deadline" id="foDeadlineText"></div>
+  <div class="timer-wrap">
+    <svg class="t-svg" width="160" height="160" viewBox="0 0 160 160">
+      <circle class="t-track" cx="80" cy="80" r="70"/>
+      <circle class="t-fill" id="tArc" cx="80" cy="80" r="70" stroke-dasharray="440" stroke-dashoffset="0"/>
+    </svg>
+    <div class="timer-inner">
+      <div class="timer-time" id="tDisplay">25:00</div>
+      <div class="timer-sub">POMODORO</div>
+    </div>
+  </div>
+  <div class="timer-presets">
+    <button class="preset-btn" onclick="setTimer(5)">5分</button>
+    <button class="preset-btn active" onclick="setTimer(25)">25分</button>
+    <button class="preset-btn" onclick="setTimer(50)">50分</button>
+  </div>
+  <button class="timer-main-btn" id="tBtn" onclick="toggleTimer()">▶ スタート</button>
+  <button class="fo-done-btn" onclick="completeFocusTask()">✓ このタスクを完了にする</button>
+</div>
+
+<!-- EDIT MODAL -->
+<div class="modal-backdrop" id="editModal" onclick="if(event.target===this)closeEdit()">
+  <div class="modal">
+    <div class="modal-title">タスクを編集</div>
+    <div class="field"><label class="field-label">タスク名</label><input class="fi" id="eTitle" type="text"></div>
+    <div class="field-row">
+      <div class="field"><label class="field-label">期間</label><select class="fi" id="eHorizon"><option value="short">🔥 短期</option><option value="mid">📅 中期</option><option value="long">🌱 長期</option></select></div>
+      <div class="field"><label class="field-label">締切日</label><input class="fi" id="eDeadline" type="date"></div>
+    </div>
+    <div class="field"><label class="field-label">メモ（任意）</label><input class="fi" id="eNote" type="text"></div>
+    <div class="form-actions">
+      <button class="btn-cancel" onclick="closeEdit()">キャンセル</button>
+      <button class="btn-add" onclick="saveEdit()">保存</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast">✓ 完了！</div>
+
+<div class="cal-tooltip" id="calTooltip"></div>
+<script>
+// ── SWIPE ──
+(function(){
+  const vp=document.getElementById('cardViewport');
+  const track=document.getElementById('cardTrack');
+  let cur=0,startX=0,dx=0,dragging=false;
+
+  window._lockCardHeight=function(){}; // height fixed in CSS
+
+  function goTo(idx,animate){
+    cur=Math.max(0,Math.min(1,idx));
+    track.classList.toggle('no-transition',animate===false);
+    track.style.transform='translateX(-'+cur*100+'%)';
+    if(animate===false)requestAnimationFrame(function(){track.classList.remove('no-transition');});
+    document.getElementById('dot0').classList.toggle('active',cur===0);
+    document.getElementById('dot1').classList.toggle('active',cur===1);
+    if(cur===1 && typeof renderCalendar==='function') renderCalendar();
+  }
+  vp.addEventListener('touchstart',function(e){startX=e.touches[0].clientX;dragging=true;dx=0;track.classList.add('no-transition');},{passive:true});
+  vp.addEventListener('touchmove',function(e){if(!dragging)return;dx=e.touches[0].clientX-startX;track.style.transform='translateX(calc(-'+cur*100+'% + '+dx+'px))';},{passive:true});
+  vp.addEventListener('touchend',function(){dragging=false;track.classList.remove('no-transition');if(dx<-40)goTo(cur+1);else if(dx>40)goTo(cur-1);else goTo(cur);});
+  vp.addEventListener('mousedown',function(e){startX=e.clientX;dragging=true;dx=0;track.classList.add('no-transition');vp.style.cursor='grabbing';});
+  window.addEventListener('mousemove',function(e){if(!dragging)return;dx=e.clientX-startX;track.style.transform='translateX(calc(-'+cur*100+'% + '+dx+'px))';});
+  window.addEventListener('mouseup',function(){if(!dragging)return;dragging=false;track.classList.remove('no-transition');vp.style.cursor='';if(dx<-40)goTo(cur+1);else if(dx>40)goTo(cur-1);else goTo(cur);});
+  window._cardGoTo=goTo;
+})();
+
+// ── CALENDAR ──
+function renderCalendar(){
+  var container=document.getElementById('calMonths');
+  var dlMap={};
+  tasks.filter(function(t){return !t.done&&t.deadline;}).forEach(function(t){
+    if(!dlMap[t.deadline])dlMap[t.deadline]=[];
+    dlMap[t.deadline].push(t);
+  });
+  var DOW=['日','月','火','水','木','金','土'];
+  var today=new Date();today.setHours(0,0,0,0);
+  var html='';
+  for(var m=0;m<3;m++){
+    var baseDate=new Date(today.getFullYear(),today.getMonth()+m,1);
+    var year=baseDate.getFullYear(),month=baseDate.getMonth();
+    var daysInMonth=new Date(year,month+1,0).getDate();
+    var firstDow=new Date(year,month,1).getDay();
+    html+='<div class="cal-month"><div class="cal-month-name">'+year+'年'+(month+1)+'月</div><div class="cal-grid">';
+    DOW.forEach(function(d){html+='<div class="cal-dow">'+d+'</div>';});
+    for(var i=0;i<firstDow;i++)html+='<div class="cal-day empty"></div>';
+    for(var d=1;d<=daysInMonth;d++){
+      var ds=year+'-'+String(month+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+      var isToday=new Date(year,month,d).getTime()===today.getTime();
+      var tod=dlMap[ds]||[];
+      var dotHTML=tod.slice(0,3).map(function(t){
+        var uc=urgClass(t.deadline);
+        var dc={urg:'tdot-urg',warn:'tdot-warn',ok:'tdot-ok',safe:'tdot-safe','none-dl':'tdot-safe'}[uc];
+        return'<span class="task-dot '+dc+'"></span>';
+      }).join('');
+      if(tod.length){
+        html+='<div class="cal-day'+(isToday?' today':'')+' has-task" data-date="'+ds+'">'
+          +d+(dotHTML?'<span class="dot-row">'+dotHTML+'</span>':'')+'</div>';
+      } else {
+        html+='<div class="cal-day'+(isToday?' today':'')+'">'+d+'</div>';
+      }
+    }
+    html+='</div></div>';
+  }
+  container.innerHTML=html;
+  window._calDlMap=dlMap;
+}
+
+let tasks=JSON.parse(localStorage.getItem('focus_v2')||'null')||demoTasks();
+let tab='all',formOpen=false,focusId=null;
+let timerSec=25*60,timerTotal=25*60,timerRunning=false,timerIv=null;
+function save(){localStorage.setItem('focus_v2',JSON.stringify(tasks));}
+function daysLeft(d){if(!d)return null;const a=new Date();a.setHours(0,0,0,0);const b=new Date(d);b.setHours(0,0,0,0);return Math.round((b-a)/86400000);}
+function urgClass(d){const n=daysLeft(d);if(n===null)return'none-dl';if(n<0||n<=3)return'urg';if(n<=7)return'warn';if(n<=30)return'ok';return'safe';}
+function urgLabel(d){const n=daysLeft(d);if(n===null)return'期限なし';if(n<0)return`${Math.abs(n)}日超過`;if(n===0)return'今日！';if(n===1)return'明日';return`あと ${n} 日`;}
+function chipClass(d){return{'urg':'chip-urg','warn':'chip-warn','ok':'chip-ok','safe':'chip-safe','none-dl':'chip-none'}[urgClass(d)];}
+function render(){
+
+  const active=tasks.filter(t=>!t.done),done=tasks.filter(t=>t.done);
+  const urgent=active.filter(t=>urgClass(t.deadline)==='urg');
+  const priority=[...active].filter(t=>t.deadline).sort((a,b)=>new Date(a.deadline)-new Date(b.deadline))[0]||active[0];
+  const nowEl=document.getElementById('nowTitle'),nowDl=document.getElementById('nowDeadline');
+  if(priority){
+    nowEl.textContent=priority.title;nowEl.classList.remove('empty');focusId=priority.id;
+    if(priority.deadline){const dl=daysLeft(priority.deadline);nowDl.textContent=urgLabel(priority.deadline);nowDl.className='now-deadline'+(dl!==null&&dl<=3?' hot':'');}
+    else nowDl.textContent='';
+  }else{nowEl.textContent='全タスク完了！';nowEl.classList.add('empty');nowDl.textContent='';}
+  document.getElementById('sUrgent').textContent=urgent.length;
+  document.getElementById('sTotal').textContent=active.length;
+  const pct=tasks.length?Math.round(done.length/tasks.length*100):0;
+  document.getElementById('progressFill').style.width=pct+'%';
+  document.getElementById('progressLabel').textContent=`${done.length} / ${tasks.length} 完了`;
+  document.getElementById('cnt-all').textContent=active.length;
+  document.getElementById('cnt-short').textContent=active.filter(t=>t.horizon==='short').length;
+  document.getElementById('cnt-mid').textContent=active.filter(t=>t.horizon==='mid').length;
+  document.getElementById('cnt-long').textContent=active.filter(t=>t.horizon==='long').length;
+  document.getElementById('cnt-done').textContent=done.length;
+  const now=new Date();
+  document.getElementById('dateLabel').textContent=`${now.getFullYear()}/${now.getMonth()+1}/${now.getDate()} (${['日','月','火','水','木','金','土'][now.getDay()]})`;
+  let list=tab==='done'?done:tab==='all'?active:active.filter(t=>t.horizon===tab);
+  const area=document.getElementById('taskListArea');
+  if(!list.length){area.innerHTML=`<div class="empty">${tab==='done'?'まだ完了タスクはありません':'タスクがありません'}</div>`;return;}
+  const uo={urg:0,warn:1,ok:2,safe:3,'none-dl':4};
+  list=[...list].sort((a,b)=>{const d=uo[urgClass(a.deadline)]-uo[urgClass(b.deadline)];if(d)return d;if(a.deadline&&b.deadline)return new Date(a.deadline)-new Date(b.deadline);return 0;});
+  function cardHTML(t){
+    const urg=urgClass(t.deadline);const hMap={short:'短期',mid:'中期',long:'長期'};
+    return(function(){
+    var pencilSVG='<svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 2.5l2 2L4 12H2v-2L9.5 2.5z"/><path d="M8 4l2 2"/></svg>';
+    var undoSVG='<svg width="13" height="13" viewBox="0 -1.5 14 14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3 Q3 1 5 1 L9 1 Q12 1 12 4 Q12 7 9 7 L3 7"/><polyline points="5,5 3,7 5,9"/></svg>';
+    var actions = t.done
+      ? '<button class="icon-btn" onclick="toggleDone(\'' + t.id + '\')" title="元に戻す">'+undoSVG+'</button>'
+        +'<button class="icon-btn" onclick="del(\'' + t.id + '\')" title="削除">✕</button>'
+      : '<button class="icon-btn" onclick="editTask(\'' + t.id + '\')" title="編集">'+pencilSVG+'</button>'
+        +'<button class="icon-btn" onclick="focusOn(\'' + t.id + '\')" title="集中">◎</button>'
+        +'<button class="icon-btn" onclick="del(\'' + t.id + '\')" title="削除">✕</button>';
+    var note = t.note ? '<span class="task-note">'+esc(t.note)+'</span>' : '';
+    return '<div class="task-card '+urg+' horizon-'+t.horizon+' '+(t.done?'done':'')+'">'
+      +'<div class="task-accent"></div>'
+      +'<div class="check-col"><button class="check" onclick="toggleDone(\'' + t.id + '\')">'+(t.done?'✓':'')+'</button></div>'
+      +'<div class="task-body-col">'
+        +'<div class="task-title-text">'+esc(t.title)+'</div>'
+        +'<div class="task-chips">'
+          +'<span class="chip '+chipClass(t.deadline)+'">'+urgLabel(t.deadline)+'</span>'
+          +'<span class="chip chip-horizon-'+t.horizon+'">'+hMap[t.horizon]+'</span>'
+          +note
+        +'</div>'
+      +'</div>'
+      +'<div class="task-actions-col">'+actions+'</div>'
+      +'</div>';
+  })()
+  }
+  if(tab==='all'){
+    const groups={short:[],mid:[],long:[]};list.forEach(t=>groups[t.horizon].push(t));
+    const info={short:{label:'短期',color:'var(--short)'},mid:{label:'中期',color:'var(--mid)'},long:{label:'長期',color:'var(--long)'}};
+    let html='';
+    ['short','mid','long'].forEach(h=>{if(!groups[h].length)return;html+=`<div class="section-head"><div class="section-title"><span class="section-dot" style="background:${info[h].color}"></span>${info[h].label}</div></div><div class="task-list">${groups[h].map(cardHTML).join('')}</div>`;});
+    area.innerHTML=html;
+  }else{area.innerHTML=`<div class="task-list">${list.map(cardHTML).join('')}</div>`;}
+}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function switchTab(t){tab=t;document.querySelectorAll('.tab').forEach(el=>el.classList.toggle('active',el.dataset.tab===t));render(); if(window._lockCardHeight)window._lockCardHeight();}
+function toggleForm(){
+  formOpen=!formOpen;document.getElementById('addForm').classList.toggle('open',formOpen);
+  if(formOpen){document.getElementById('fTitle').focus();const t=new Date();t.setDate(t.getDate()+1);document.getElementById('fDeadline').value=t.toISOString().slice(0,10);}
+  else{['fTitle','fNote'].forEach(id=>document.getElementById(id).value='');document.getElementById('fDeadline').value='';document.getElementById('fHorizon').value='short';}
+}
+function addTask(){
+  const title=document.getElementById('fTitle').value.trim();if(!title){document.getElementById('fTitle').focus();return;}
+  tasks.unshift({id:Date.now().toString(),title,horizon:document.getElementById('fHorizon').value,deadline:document.getElementById('fDeadline').value||null,note:document.getElementById('fNote').value.trim()||null,done:false});
+  save();toggleForm();render(); if(window._lockCardHeight)window._lockCardHeight();
+}
+function toggleDone(id){
+  const t=tasks.find(t=>t.id===id);if(!t)return;
+  t.done=!t.done;save();
+  render(); renderCalendar(); if(window._lockCardHeight)window._lockCardHeight();
+  if(t.done){
+    if(t.horizon==='long'){
+      showToast('🐢 長期タスク完了！');
+      if(window.aqSpawnTurtle) window.aqSpawnTurtle();
+    } else if(t.horizon==='mid' && Math.random()<0.7){
+      showToast('🦐 中期タスク完了！');
+      if(window.aqSpawnShrimp) window.aqSpawnShrimp();
+    } else {
+      showToast('✓ 完了！');
+      if(window.aqSpawnFish && window.aqGetCount){
+        const cur=window.aqGetCount();
+        if(cur<4) window.aqSpawnFish(cur);
+      }
+    }
+  }
+}
+function del(id){tasks=tasks.filter(t=>t.id!==id);save();render();renderCalendar(); if(window._lockCardHeight)window._lockCardHeight();}
+function focusOn(id){const t=tasks.find(t=>t.id===id);if(!t)return;focusId=id;document.getElementById('foTaskText').textContent=t.title;const dlEl=document.getElementById('foDeadlineText');if(t.deadline){dlEl.textContent=urgLabel(t.deadline);dlEl.className='fo-deadline'+(daysLeft(t.deadline)<=3?' hot':'');}else dlEl.textContent='';enterFocus();}
+function enterFocus(){
+  if(focusId){const t=tasks.find(t=>t.id===focusId);if(t){document.getElementById('foTaskText').textContent=t.title;const dlEl=document.getElementById('foDeadlineText');if(t.deadline){dlEl.textContent=urgLabel(t.deadline);dlEl.className='fo-deadline'+(daysLeft(t.deadline)<=3?' hot':'');}else dlEl.textContent='';}}
+  document.body.classList.add('focus-mode');setTimer(25);
+}
+function exitFocus(){document.body.classList.remove('focus-mode');pauseTimer();}
+function completeFocusTask(){if(focusId)toggleDone(focusId);exitFocus();}
+function setTimer(m){pauseTimer();timerTotal=m*60;timerSec=timerTotal;document.querySelectorAll('.preset-btn').forEach(b=>b.classList.toggle('active',b.textContent.trim()===`${m}分`));updateTimerUI();document.getElementById('tBtn').textContent='▶ スタート';timerRunning=false;}
+function toggleTimer(){timerRunning?pauseTimer():startTimer();}
+function startTimer(){timerRunning=true;document.getElementById('tBtn').textContent='⏸ 一時停止';timerIv=setInterval(()=>{if(timerSec<=0){pauseTimer();document.getElementById('tBtn').textContent='終了！';return;}timerSec--;updateTimerUI();},1000);}
+function pauseTimer(){clearInterval(timerIv);timerRunning=false;const btn=document.getElementById('tBtn');if(btn&&btn.textContent!=='終了！')btn.textContent='▶ スタート';}
+function updateTimerUI(){const m=String(Math.floor(timerSec/60)).padStart(2,'0'),s=String(timerSec%60).padStart(2,'0');document.getElementById('tDisplay').textContent=`${m}:${s}`;document.getElementById('tArc').style.strokeDashoffset=440*(1-timerSec/timerTotal);}
+let toastTimer=null;function showToast(msg){const el=document.getElementById('toast');el.textContent=msg;el.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove('show'),2200);}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(document.body.classList.contains('focus-mode'))exitFocus();else if(formOpen)toggleForm();}if((e.metaKey||e.ctrlKey)&&e.key==='Enter'&&formOpen)addTask();});
+function demoTasks(){const d=n=>{const t=new Date();t.setDate(t.getDate()+n);return t.toISOString().slice(0,10);};return[{id:'d1',title:'企画書を上司に送る',horizon:'short',deadline:d(1),note:'3ページ以内',done:false},{id:'d2',title:'週次レポートまとめる',horizon:'short',deadline:d(4),note:'',done:false},{id:'d3',title:'Q2予算計画を立てる',horizon:'mid',deadline:d(18),note:'',done:false},{id:'d4',title:'新機能の設計レビュー',horizon:'mid',deadline:d(12),note:'',done:false},{id:'d5',title:'資格取得の勉強スケジュールを作る',horizon:'long',deadline:d(80),note:'毎日30分',done:false}];}
+let editId=null;
+function editTask(id){
+  const t=tasks.find(t=>t.id===id);if(!t)return;
+  editId=id;
+  document.getElementById('eTitle').value=t.title;
+  document.getElementById('eHorizon').value=t.horizon;
+  document.getElementById('eDeadline').value=t.deadline||'';
+  document.getElementById('eNote').value=t.note||'';
+  document.getElementById('editModal').classList.add('open');
+  setTimeout(()=>document.getElementById('eTitle').focus(),50);
+}
+function closeEdit(){
+  document.getElementById('editModal').classList.remove('open');
+  editId=null;
+}
+function saveEdit(){
+  const t=tasks.find(t=>t.id===editId);if(!t)return;
+  const title=document.getElementById('eTitle').value.trim();if(!title)return;
+  t.title=title;
+  t.horizon=document.getElementById('eHorizon').value;
+  t.deadline=document.getElementById('eDeadline').value||null;
+  t.note=document.getElementById('eNote').value.trim()||null;
+  save();closeEdit();render();renderCalendar(); if(window._lockCardHeight)window._lockCardHeight();showToast('✏️ 更新しました');
+}
+
+render();
+renderCalendar();
+if(window._lockCardHeight)window._lockCardHeight();
+// ── AQUARIUM ENGINE ──
+(function(){
+  var H=54, W=400, tick=0, fish=[], colorIdx=0, bubbles=[];
+  // 4 fixed fish in order: orange, white, light-blue, pink(large fin)
+  var FISH_DEFS=[
+    {body:'#e87040',belly:'#fac8a0',largeFin:false},
+    {body:'#e8e8e8',belly:'#ffffff',largeFin:false},
+    {body:'#a8ccee',belly:'#d0e8f8',largeFin:false},
+    {body:'#f0a0b8',belly:'#fdd0e0',largeFin:true},
+  ];
+  var rocks=[
+    {cx:.095,cy:.93,rx:.055,ry:.19,c1:'#2a2820',c2:'#3a3630',ox:-.02,oy:-.06},
+    {cx:.200,cy:.96,rx:.028,ry:.11,c1:'#252320',c2:'#302e28',ox:-.01,oy:-.04},
+    {cx:.500,cy:.94,rx:.045,ry:.15,c1:'#2a2820',c2:'#383430',ox:-.015,oy:-.06},
+    {cx:.825,cy:.93,rx:.065,ry:.20,c1:'#252320',c2:'#333028',ox:-.02,oy:-.06},
+  ];
+  var plants=[
+    {x:.145,segs:[{dx:0,dy:-.22},{dx:-.01,dy:-.20},{dx:.01,dy:-.18},{dx:0,dy:-.16}],la:[-25,20,-35],ls:[1,-1,1]},
+    {x:.325,segs:[{dx:0,dy:-.18},{dx:-.01,dy:-.15},{dx:.01,dy:-.13}],la:[-20,18],ls:[-1,1]},
+    {x:.725,segs:[{dx:0,dy:-.22},{dx:-.01,dy:-.19},{dx:.01,dy:-.17},{dx:0,dy:-.14}],la:[-15,25,-38],ls:[1,-1,1]},
+  ];
+
+  function init(){
+    var canvas=document.getElementById('aqCanvas');
+    if(!canvas){setTimeout(init,100);return;}
+    var ctx=canvas.getContext('2d');
+    function resize(){
+      var w=canvas.parentElement?canvas.parentElement.offsetWidth:400;
+      W=w>10?w:400; canvas.width=W; canvas.height=H;
+    }
+    resize();
+    window.addEventListener('resize',resize);
+
+    function drawScene(){
+      ctx.fillStyle='#1e1c18';
+      ctx.fillRect(0,H*.93,W,H*.07);
+      rocks.forEach(function(r){
+        ctx.beginPath();ctx.ellipse(r.cx*W,r.cy*H,r.rx*W,r.ry*H,0,0,Math.PI*2);ctx.fillStyle=r.c1;ctx.fill();
+        ctx.beginPath();ctx.ellipse((r.cx+r.ox)*W,(r.cy+r.oy)*H,r.rx*W*.6,r.ry*H*.7,0,0,Math.PI*2);ctx.fillStyle=r.c2;ctx.fill();
+      });
+      var sway=Math.sin(tick*.006)*.003;
+      plants.forEach(function(p){
+        var px=p.x*W,py=H*.92;
+        ctx.strokeStyle='#1a6b3a';ctx.lineWidth=1.5;ctx.lineCap='round';
+        ctx.beginPath();ctx.moveTo(px,py);
+        var cx2=px,cy2=py;
+        p.segs.forEach(function(s,i){
+          var nx=cx2+(s.dx+sway*(i+1))*W,ny=cy2+s.dy*H;
+          ctx.quadraticCurveTo(cx2+sway*W*(i+.5),cy2,nx,ny);
+          cx2=nx;cy2=ny;
+        });
+        ctx.stroke();
+        var lx=p.x*W,ly=H*.92;
+        p.segs.forEach(function(s,i){
+          lx+=(s.dx+sway*(i+1))*W;ly+=s.dy*H;
+          if(i<p.la.length){
+            var ang=(p.la[i]+sway*80)*Math.PI/180;
+            ctx.save();ctx.translate(lx,ly);ctx.rotate(ang*p.ls[i]);
+            ctx.beginPath();ctx.ellipse(0,0,W*.014,H*.07,0,0,Math.PI*2);
+            ctx.fillStyle=i%2===0?'#1e7a40':'#238a48';ctx.fill();
+            ctx.restore();
+          }
+        });
+      });
+    }
+
+    function drawFish(f){
+      ctx.save();ctx.translate(f.x,f.y);
+      if(f.dir<0)ctx.scale(-1,1);
+      var s=f.size,wag=Math.sin(tick*f.ws+f.wo)*.22;
+      // tail
+      ctx.save();ctx.translate(-s*.7,0);ctx.rotate(wag);
+      ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-s*.7,s*.45);ctx.lineTo(-s*.7,-s*.45);ctx.closePath();
+      ctx.fillStyle=f.color;ctx.globalAlpha=.85;ctx.fill();ctx.restore();
+      // body
+      ctx.beginPath();ctx.ellipse(0,0,s,s*.42,0,0,Math.PI*2);ctx.fillStyle=f.color;ctx.globalAlpha=1;ctx.fill();
+      // belly
+      ctx.beginPath();ctx.ellipse(s*.1,s*.1,s*.55,s*.2,0,0,Math.PI*2);ctx.fillStyle=f.belly;ctx.globalAlpha=.5;ctx.fill();
+      // dorsal fin — large for pink fish
+      if(f.largeFin){
+        ctx.beginPath();ctx.moveTo(-s*.3,-s*.42);ctx.quadraticCurveTo(s*.1,-s*1.3,s*.55,-s*.42);
+        ctx.fillStyle=f.color;ctx.globalAlpha=.75;ctx.fill();
+        // pectoral fin
+        ctx.beginPath();ctx.moveTo(s*.1,s*.2);ctx.quadraticCurveTo(s*.5,s*.7,s*.2,s*.42);
+        ctx.fillStyle=f.color;ctx.globalAlpha=.6;ctx.fill();
+        // ventral fin
+        ctx.beginPath();ctx.moveTo(-s*.1,s*.35);ctx.quadraticCurveTo(-.2*s,s*.9,-s*.3,s*.42);
+        ctx.fillStyle=f.color;ctx.globalAlpha=.55;ctx.fill();
+      } else {
+        ctx.beginPath();ctx.moveTo(-s*.1,-s*.42);ctx.quadraticCurveTo(s*.2,-s*.75,s*.45,-s*.42);
+        ctx.fillStyle=f.color;ctx.globalAlpha=.7;ctx.fill();
+      }
+      // eye
+      ctx.beginPath();ctx.arc(s*.6,-s*.05,s*.13,0,Math.PI*2);ctx.fillStyle='#111';ctx.globalAlpha=1;ctx.fill();
+      ctx.beginPath();ctx.arc(s*.64,-s*.08,s*.055,0,Math.PI*2);ctx.fillStyle='rgba(255,255,255,.75)';ctx.fill();
+      ctx.restore();
+    }
+
+    function spawnFish(idx){
+      var def=FISH_DEFS[idx||0];
+      var bx=W*(.18+Math.random()*.42);
+      var by=H*(.25+Math.random()*.4);
+      fish.push({x:bx,y:by,baseY:by,baseX:bx,dir:-1,
+        speed:.08+Math.random()*.07,size:8+Math.random()*2,
+        ws:.12+Math.random()*.05,wo:Math.random()*Math.PI*2,
+        bobAmp:.6+Math.random()*.8,bobSpeed:.008+Math.random()*.005,
+        driftAmp:W*(.05+Math.random()*.04),
+        driftSpeed:.003+Math.random()*.002,
+        driftOffset:Math.random()*Math.PI*2,
+        color:def.body,belly:def.belly,largeFin:def.largeFin});
+    }
+    window.aqSpawnFish=function(idx){ spawnFish(idx); };
+    window.aqClearFish=function(){ fish=[]; };
+    window.aqGetCount=function(){return fish.length;};
+
+    // ── FOOD ──
+    var pellets = [];
+
+    function dropFood(){
+      // drop 6-9 pellets spread across left-center zone
+      var count = 6 + Math.floor(Math.random()*4);
+      for(var i=0;i<count;i++){
+        pellets.push({
+          x: W*(0.08 + Math.random()*0.65),
+          y: -4 - Math.random()*10,
+          vy: 0.18 + Math.random()*0.12,
+          r: 1.5 + Math.random()*1,
+          eaten: false
+        });
+      }
+      // tell fish and turtles to switch to feeding mode
+      fish.forEach(function(f){ f.mode='seek'; f.target=null; f.fed=false; });
+      turtles.forEach(function(t){ t.mode='walk'; }); // turtles notice pellets that land on floor
+    }
+    window.aqDropFood = dropFood;
+
+    function drawPellets(){
+      pellets.forEach(function(p){
+        if(p.eaten) return;
+        ctx.beginPath();
+        ctx.ellipse(p.x, p.y, p.r*1.4, p.r, 0, 0, Math.PI*2);
+        ctx.fillStyle='#8B5E3C';
+        ctx.globalAlpha=0.9;
+        ctx.fill();
+        ctx.globalAlpha=1;
+      });
+    }
+
+    function updatePellets(){
+      pellets.forEach(function(p){
+        if(p.eaten) return;
+        if(p.y < H*0.88) p.y += p.vy; // sink until near gravel
+      });
+      // remove eaten pellets after all fish done
+      if(pellets.every(function(p){return p.eaten;})) pellets=[];
+    }
+
+    // ── SHRIMP ──
+    var shrimps = [];
+
+    function spawnShrimp(){
+      var dir = Math.random()<0.5 ? 1 : -1;
+      shrimps.push({
+        x: dir>0 ? -10 : W+10,
+        y: H*0.93,
+        dir: dir,
+        speed: 0.25 + Math.random()*0.15,
+        size: 4.5 + Math.random()*1.5,
+        legPhase: Math.random()*Math.PI*2,
+        antPhase: Math.random()*Math.PI*2,
+        mode: 'walk',
+        target: null,
+        eatTimer: 0,
+        gone: false,
+      });
+    }
+    window.aqSpawnShrimp = spawnShrimp;
+
+    function drawShrimp(s, sh){
+      ctx.save();
+      ctx.translate(sh.x, sh.y);
+      if(sh.dir < 0) ctx.scale(-1,1);
+      var sz = sh.size;
+      var lp = sh.legPhase;
+      var ap = sh.antPhase;
+
+      ctx.globalAlpha = 0.82;
+
+      // 触角2本（ぴょこぴょこ）
+      var antWag = Math.sin(ap) * 0.3;
+      [[-0.1, -0.6], [0.1, -0.5]].forEach(function(a, i){
+        ctx.beginPath();
+        ctx.moveTo(sz*0.9, -sz*0.3);
+        ctx.quadraticCurveTo(
+          sz*(1.2 + a[0]), -sz*(0.7 + Math.sin(ap + i)*0.15),
+          sz*(1.5 + a[0]), -sz*(0.55 + a[1] + antWag*(i?1:-1))
+        );
+        ctx.strokeStyle='rgba(255,160,140,0.9)';
+        ctx.lineWidth=0.6; ctx.lineCap='round'; ctx.stroke();
+      });
+
+      // 腹節（弓なり体節 4つ）
+      var segs = [
+        {x:0,    y:0,    rx:sz*0.38, ry:sz*0.22},
+        {x:-sz*0.3, y:-sz*0.04, rx:sz*0.28, ry:sz*0.19},
+        {x:-sz*0.55,y:-sz*0.1,  rx:sz*0.22, ry:sz*0.15},
+        {x:-sz*0.75,y:-sz*0.18, rx:sz*0.16, ry:sz*0.11},
+      ];
+      segs.forEach(function(seg, i){
+        ctx.beginPath();
+        ctx.ellipse(seg.x, seg.y, seg.rx, seg.ry, 0, 0, Math.PI*2);
+        ctx.fillStyle = i%2===0
+          ? 'rgba(220,70,60,0.82)'
+          : 'rgba(195,50,45,0.82)';
+        ctx.fill();
+        ctx.strokeStyle='rgba(150,30,25,0.5)';
+        ctx.lineWidth=0.4; ctx.stroke();
+      });
+
+      // 尾扇（扇形）
+      ctx.save();
+      ctx.translate(-sz*0.88, -sz*0.22);
+      ctx.rotate(-0.3);
+      [-0.4,-0.15,0.1].forEach(function(angle){
+        ctx.save(); ctx.rotate(angle);
+        ctx.beginPath();
+        ctx.ellipse(-sz*0.2, 0, sz*0.28, sz*0.09, 0, 0, Math.PI*2);
+        ctx.fillStyle='rgba(210,60,55,0.65)'; ctx.fill();
+        ctx.restore();
+      });
+      ctx.restore();
+
+      // 脚（小さな6本、交互に動く）
+      for(var i=0;i<3;i++){
+        var legX = sz*(0.45 - i*0.28);
+        var legWag = Math.sin(lp + i*1.1) * 0.25;
+        ctx.save();
+        ctx.translate(legX, sz*0.1);
+        ctx.rotate(legWag + 0.3);
+        ctx.beginPath();
+        ctx.moveTo(0,0); ctx.lineTo(0, sz*0.28);
+        ctx.strokeStyle='rgba(230,100,90,0.85)';
+        ctx.lineWidth=0.7; ctx.lineCap='round'; ctx.stroke();
+        ctx.restore();
+      }
+
+      // 頭胸部
+      ctx.beginPath();
+      ctx.ellipse(sz*0.68, -sz*0.08, sz*0.32, sz*0.24, -0.15, 0, Math.PI*2);
+      ctx.fillStyle='rgba(230,80,65,0.9)'; ctx.fill();
+      ctx.strokeStyle='rgba(150,30,25,0.5)'; ctx.lineWidth=0.4; ctx.stroke();
+
+      // 目（小さく2つ）
+      ctx.beginPath();
+      ctx.arc(sz*0.9, -sz*0.14, sz*0.07, 0, Math.PI*2);
+      ctx.fillStyle='#222'; ctx.globalAlpha=1; ctx.fill();
+      ctx.beginPath();
+      ctx.arc(sz*0.92, -sz*0.16, sz*0.03, 0, Math.PI*2);
+      ctx.fillStyle='rgba(255,255,255,0.7)'; ctx.fill();
+
+      ctx.globalAlpha=1;
+      ctx.restore();
+    }
+
+    function updateShrimps(){
+      shrimps = shrimps.filter(function(sh){ return !sh.gone; });
+      shrimps.forEach(function(sh){
+        sh.legPhase += 0.12;
+        sh.antPhase += 0.07;
+
+        if(sh.mode==='walk'){
+          // たまに立ち止まる
+          if(!sh.pauseTimer && Math.random() < 0.003){
+            sh.pauseTimer = 40 + Math.floor(Math.random()*60);
+          }
+          if(sh.pauseTimer > 0){
+            sh.pauseTimer--;
+            sh.antPhase += 0.02; // 触角だけゆっくり動く
+            // 立ち止まり中は餌だけ反応
+            var near=null, nearD=9999;
+            pellets.forEach(function(p){
+              if(p.eaten) return;
+              if(p.y > H*0.75){
+                var d=Math.abs(p.x-sh.x);
+                if(d<nearD){nearD=d;near=p;}
+              }
+            });
+            if(near && nearD < W*0.15){ sh.pauseTimer=0; sh.mode='seek'; sh.target=near; }
+            drawShrimp(sh.size, sh);
+            return;
+          }
+          sh.x += sh.dir * sh.speed;
+          if(sh.x > W*0.9) { sh.dir=-1; }
+          if(sh.x < W*0.05){ sh.dir=1;  }
+          // 床の餌に反応
+          var near=null, nearD=9999;
+          pellets.forEach(function(p){
+            if(p.eaten) return;
+            if(p.y > H*0.75){
+              var d=Math.abs(p.x-sh.x);
+              if(d<nearD){nearD=d;near=p;}
+            }
+          });
+          if(near && nearD < W*0.25){ sh.mode='seek'; sh.target=near; }
+        } else if(sh.mode==='seek'){
+          if(!sh.target || sh.target.eaten){ sh.mode='walk'; sh.target=null; return; }
+          var dx=sh.target.x - sh.x;
+          sh.dir=dx>0?1:-1;
+          sh.x += sh.dir * sh.speed * 1.3;
+          if(Math.abs(dx)<4){
+            sh.target.eaten=true;
+            sh.mode='eat'; sh.eatTimer=30;
+          }
+        } else if(sh.mode==='eat'){
+          sh.eatTimer--;
+          sh.antPhase += 0.15; // 触角が速く動く（食べてる）
+          if(sh.eatTimer<=0){
+            var hasMore=pellets.some(function(p){return !p.eaten&&p.y>H*0.75;});
+            sh.mode=hasMore?'seek':'walk';
+          }
+        } else if(sh.mode==='leave'){
+          sh.x += sh.dir * sh.speed * 2;
+          if(sh.x<-20||sh.x>W+20) sh.gone=true;
+        }
+        drawShrimp(sh.size, sh);
+      });
+    }
+
+    // ── TURTLE ──
+    var turtles = [];
+
+    function spawnTurtle(){
+      var dir = Math.random()<0.5 ? 1 : -1;
+      turtles.push({
+        x: dir>0 ? -30 : W+30,
+        y: H*0.92,
+        dir: dir,
+        speed: 0.18 + Math.random()*0.08,
+        size: 14,
+        wo: Math.random()*Math.PI*2,
+        legPhase: 0,
+        mode: 'walk',  // walk | seek | eat | leave
+        target: null,
+        eatTimer: 0,
+        gone: false,
+      });
+    }
+    window.aqSpawnTurtle = spawnTurtle;
+
+    function drawTurtle(t){
+      ctx.save();
+      ctx.translate(t.x, t.y);
+      if(t.dir < 0) ctx.scale(-1,1);
+      var s = t.size;
+      var lp = t.legPhase;
+
+      // ── 横向きの亀 ──
+      // 体の基準: 右向き、足は下、頭は右
+
+      // 尻尾
+      ctx.beginPath();
+      ctx.moveTo(-s*0.75, -s*0.1);
+      ctx.quadraticCurveTo(-s*1.1, -s*0.05, -s*1.15, s*0.18);
+      ctx.strokeStyle='#4a6e30'; ctx.lineWidth=s*0.18; ctx.lineCap='round';
+      ctx.stroke();
+
+      // 前足（短め）
+      var frontLegAngle = Math.sin(lp) * 0.35;
+      ctx.save();
+      ctx.translate(s*0.35, s*0.1);
+      ctx.rotate(frontLegAngle);
+      ctx.beginPath();
+      ctx.moveTo(0,0); ctx.lineTo(0, s*0.32);
+      ctx.strokeStyle='#4a6e30'; ctx.lineWidth=s*0.22; ctx.lineCap='round'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, s*0.32, s*0.1, 0, Math.PI*2);
+      ctx.fillStyle='#3a5a24'; ctx.fill();
+      ctx.restore();
+
+      // 後足（短め・逆位相）
+      var backLegAngle = -Math.sin(lp) * 0.3;
+      ctx.save();
+      ctx.translate(-s*0.35, s*0.1);
+      ctx.rotate(backLegAngle);
+      ctx.beginPath();
+      ctx.moveTo(0,0); ctx.lineTo(0, s*0.28);
+      ctx.strokeStyle='#3d5c28'; ctx.lineWidth=s*0.20; ctx.lineCap='round'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, s*0.28, s*0.09, 0, Math.PI*2);
+      ctx.fillStyle='#3a5a24'; ctx.fill();
+      ctx.restore();
+
+      // 甲羅（ドーム形、横から見た半楕円）
+      ctx.beginPath();
+      ctx.ellipse(0, -s*0.05, s*0.78, s*0.72, 0, Math.PI, Math.PI*2); // 上半分
+      ctx.fillStyle='#3d6e28'; ctx.fill();
+
+      // 甲羅の模様（縦ライン＋横ライン）
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(0, -s*0.05, s*0.78, s*0.72, 0, Math.PI, Math.PI*2);
+      ctx.clip();
+      ctx.strokeStyle='#2d5220'; ctx.lineWidth=0.7;
+      // 縦のアーチ線
+      [-0.35, 0, 0.35].forEach(function(ox){
+        ctx.beginPath();
+        ctx.moveTo(ox*s, s*0.47);
+        ctx.quadraticCurveTo(ox*s, -s*0.55, ox*s, s*0.47);
+        // 代わりに縦ライン
+        ctx.moveTo(ox*s, s*0.1);
+        ctx.lineTo(ox*s, -s*0.52);
+        ctx.stroke();
+      });
+      // 横の弧線
+      [-0.2, -0.52].forEach(function(oy){
+        ctx.beginPath();
+        ctx.ellipse(0, oy*s, s*0.65, s*0.28, 0, Math.PI, Math.PI*2);
+        ctx.stroke();
+      });
+      ctx.restore();
+
+      // 甲羅の縁（腹甲ライン）
+      ctx.beginPath();
+      ctx.moveTo(-s*0.78, -s*0.05);
+      ctx.lineTo(s*0.78, -s*0.05);
+      ctx.strokeStyle='#2d5220'; ctx.lineWidth=1; ctx.stroke();
+
+      // 首
+      ctx.beginPath();
+      ctx.moveTo(s*0.7, -s*0.05);
+      ctx.quadraticCurveTo(s*0.9, -s*0.05, s*1.0, s*0.05);
+      ctx.strokeStyle='#4a6e30'; ctx.lineWidth=s*0.28; ctx.lineCap='round'; ctx.stroke();
+
+      // 頭
+      ctx.beginPath();
+      ctx.ellipse(s*1.05, s*0.08, s*0.25, s*0.2, -0.2, 0, Math.PI*2);
+      ctx.fillStyle='#4a6e30'; ctx.fill();
+
+      // 目
+      ctx.beginPath();
+      ctx.arc(s*1.18, s*0.0, s*0.07, 0, Math.PI*2);
+      ctx.fillStyle='#111'; ctx.fill();
+      ctx.beginPath();
+      ctx.arc(s*1.20, -s*0.02, s*0.03, 0, Math.PI*2);
+      ctx.fillStyle='rgba(255,255,255,0.75)'; ctx.fill();
+
+      // 口（ちいさな線）
+      ctx.beginPath();
+      ctx.moveTo(s*1.22, s*0.1);
+      ctx.lineTo(s*1.28, s*0.13);
+      ctx.strokeStyle='#2d5220'; ctx.lineWidth=0.8; ctx.lineCap='round'; ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function updateTurtles(){
+      turtles = turtles.filter(function(t){ return !t.gone; });
+      turtles.forEach(function(t){
+        if(t.mode==='walk'){
+          // walk across floor, pause and turn occasionally
+          t.legPhase += 0.04;
+          t.x += t.dir * t.speed * 0.5;
+          // bounce off edges
+          if(t.x > W*0.85) { t.dir=-1; }
+          if(t.x < W*0.08) { t.dir=1;  }
+          // react to food
+          var nearPellet = null, nearD = 9999;
+          pellets.forEach(function(p){
+            if(p.eaten) return;
+            if(p.y > H*0.75){ // only pellets on the floor
+              var d=Math.abs(p.x-t.x);
+              if(d<nearD){nearD=d;nearPellet=p;}
+            }
+          });
+          if(nearPellet && nearD < W*0.3){
+            t.mode='seek'; t.target=nearPellet;
+          }
+
+          // たまに口から泡
+          if(Math.random() < 0.002){
+            var mouthX = t.x + t.dir * t.size * 1.22;
+            var mouthY = t.y + t.size * 0.08;
+            var count = Math.random() < 0.35 ? 2 : 1;
+            for(var bi=0; bi<count; bi++){
+              bubbles.push({
+                x: mouthX + (Math.random()-0.5)*2,
+                y: mouthY - bi*3,
+                r: 1.0 + Math.random()*0.8,
+                vy: 0.15 + Math.random()*0.1,
+                alpha: 0.85,
+                wobble: 0.04 + Math.random()*0.03,
+                wo: Math.random()*Math.PI*2,
+              });
+            }
+          }
+        } else if(t.mode==='seek'){
+          if(!t.target || t.target.eaten){
+            t.mode='walk'; t.target=null; return;
+          }
+          t.legPhase += 0.06;
+          var dx = t.target.x - t.x;
+          t.dir = dx>0?1:-1;
+          t.x += t.dir * (t.speed*0.9);
+          if(Math.abs(dx)<5){
+            t.target.eaten=true;
+            t.mode='eat'; t.eatTimer=40; t.target=null;
+          }
+        } else if(t.mode==='eat'){
+          t.eatTimer--;
+          t.legPhase += 0.03; // chewing slowly
+          if(t.eatTimer<=0){
+            // look for more, or go back to walk
+            var hasMore = pellets.some(function(p){return !p.eaten && p.y>H*0.75;});
+            t.mode = hasMore ? 'seek' : 'walk';
+          }
+        } else if(t.mode==='leave'){
+          t.legPhase += 0.1;
+          t.x += t.dir * (t.speed * 2);
+          if(t.x < -40 || t.x > W+40) t.gone=true;
+        }
+        drawTurtle(t);
+      });
+    }
+
+    // ── LOOP ──
+    function loop(){
+      tick++;
+      ctx.clearRect(0,0,W,H);
+      drawScene();
+      updatePellets();
+      drawPellets();
+
+      fish = fish.filter(function(f){ return !f.gone; });
+
+      // 泡の更新・描画
+      bubbles = bubbles.filter(function(b){ return b.y > -4; });
+      bubbles.forEach(function(b){
+        b.y -= b.vy;
+        b.x += Math.sin(tick * b.wobble + b.wo) * 0.3;
+        b.alpha -= 0.008;
+        if(b.alpha < 0) b.alpha = 0;
+        // 内側に薄い塗り
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r, 0, Math.PI*2);
+        ctx.fillStyle = 'rgba(200,235,255,' + (b.alpha*0.25) + ')';
+        ctx.fill();
+        // 縁をはっきり
+        ctx.strokeStyle = 'rgba(200,235,255,' + b.alpha + ')';
+        ctx.lineWidth = 0.9;
+        ctx.stroke();
+      });
+
+      fish.forEach(function(f){
+        if(f.mode==='seek'){
+          // find nearest uneaten pellet
+          var best=null, bestD=9999;
+          pellets.forEach(function(p){
+            if(p.eaten) return;
+            var d=Math.abs(p.x-f.x)+Math.abs(p.y-f.y);
+            if(d<bestD){bestD=d;best=p;}
+          });
+          if(best){
+            f.target=best;
+            // swim toward target
+            var dx=best.x-f.x, dy=best.y-f.y;
+            var dist=Math.sqrt(dx*dx+dy*dy);
+            var spd=0.9;
+            f.dir=dx>0?1:-1;
+            if(dist>2){
+              f.x+=dx/dist*spd;
+              f.y+=dy/dist*spd;
+            }
+            // eat if close enough
+            if(dist<4 && !best.eaten){
+              best.eaten=true;
+              f.fed=true;
+              // check if all pellets eaten → leave
+              var remaining=pellets.filter(function(p){return !p.eaten;}).length;
+              if(remaining===0){
+                fish.forEach(function(ff){
+                  ff.mode='leave';
+                  ff.leaveDir=Math.random()<0.5?1:-1;
+                });
+                turtles.forEach(function(tt){
+                  tt.mode='leave';
+                  tt.dir=Math.random()<0.5?1:-1;
+                });
+                shrimps.forEach(function(ss){
+                  ss.mode='leave';
+                  ss.dir=Math.random()<0.5?1:-1;
+                });
+              } else {
+                f.mode='seek'; f.target=null;
+              }
+            }
+          } else {
+            // no more pellets, leave
+            f.mode='leave'; f.leaveDir=Math.random()<0.5?1:-1;
+          }
+        } else if(f.mode==='leave'){
+          var spd=0.6+Math.random()*0.3;
+          f.x+=f.leaveDir*spd;
+          f.dir=f.leaveDir;
+          f.y+=Math.sin(tick*f.bobSpeed+f.wo)*0.3;
+          if(f.x<-30||f.x>W+30) f.gone=true;
+        } else {
+          // normal drift
+          var newX=f.baseX+Math.sin(tick*f.driftSpeed+f.driftOffset)*f.driftAmp;
+          f.dir=newX<f.x?-1:1;
+          f.x=newX;
+          f.y=f.baseY+Math.sin(tick*f.bobSpeed+f.wo)*f.bobAmp;
+
+          // たまに口から泡を1〜2個出す
+          if(Math.random() < 0.004){
+            var mouthX = f.x + f.dir * f.size * 0.73;
+            var mouthY = f.y - f.size * 0.05;
+            var count = Math.random() < 0.4 ? 2 : 1;
+            for(var bi=0; bi<count; bi++){
+              bubbles.push({
+                x: mouthX + (Math.random()-0.5)*2,
+                y: mouthY - bi*3,
+                r: 0.8 + Math.random()*0.8,
+                vy: 0.18 + Math.random()*0.12,
+                alpha: 0.85 + Math.random()*0.1,
+                wobble: 0.04 + Math.random()*0.03,
+                wo: Math.random()*Math.PI*2,
+              });
+            }
+          }
+        }
+        drawFish(f);
+      });
+
+      updateTurtles();
+      updateShrimps();
+
+      requestAnimationFrame(loop);
+    }
+    spawnFish(0);
+    loop();
+  }
+  // Start after a short delay to ensure layout is complete
+  setTimeout(init, 200);
+})();
+
+
+// ── CALENDAR TOOLTIP ──
+(function(){
+  var tip = document.getElementById('calTooltip');
+  if(!tip) return;
+  var dotColors = {urg:'#ff6b55',warn:'#f0a060',ok:'#5ac88a',safe:'#7aaef0','none-dl':'#7aaef0'};
+
+  function getDay(el){
+    while(el && el !== document.body){
+      if(el.classList && el.classList.contains('has-task') && el.dataset.date) return el;
+      el = el.parentElement;
+    }
+    return null;
+  }
+
+  document.addEventListener('mouseover', function(e){
+    var day = getDay(e.target);
+    if(!day) return;
+    var dlMap = window._calDlMap || {};
+    var tod = dlMap[day.dataset.date] || [];
+    if(!tod.length) return;
+    tip.innerHTML = tod.map(function(t){
+      var uc = urgClass(t.deadline);
+      var color = dotColors[uc] || '#aaa';
+      return '<div class="cal-tooltip-item"><span class="cal-tooltip-dot" style="background:'+color+'"></span>'+t.title+'</div>';
+    }).join('');
+    tip.classList.add('show');
+    moveTip(e);
+  });
+
+  document.addEventListener('mousemove', function(e){
+    if(!tip.classList.contains('show')) return;
+    if(!getDay(e.target)){ tip.classList.remove('show'); return; }
+    moveTip(e);
+  });
+
+  document.addEventListener('mouseout', function(e){
+    if(!getDay(e.target)) tip.classList.remove('show');
+  });
+
+  function moveTip(e){
+    var x = e.clientX + 12, y = e.clientY - 8;
+    var tw = tip.offsetWidth, th = tip.offsetHeight;
+    if(x + tw > window.innerWidth - 8) x = e.clientX - tw - 12;
+    if(y + th > window.innerHeight - 8) y = e.clientY - th - 8;
+    tip.style.left = x + 'px';
+    tip.style.top  = y + 'px';
+  }
+})();
+</script>
+</body>
+</html>
